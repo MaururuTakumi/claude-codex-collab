@@ -1,8 +1,87 @@
 # claude-codex-collab
 
-One-command onboarding for a Claude Code plus Codex autonomous collaboration workflow.
+Turn a project into a Claude Code + Codex collaboration loop: Claude plans and
+reviews, Codex implements and tests, and `agmsg` carries the handoff.
 
-The goal is simple: in any project, run one init command and get a working setup where the human talks to Claude, Claude plans and reviews, and Codex executes implementation and tests. Agent coordination uses `agmsg`.
+One install gives any repository a repeatable operating contract, project-local
+bridge, and command path for autonomous Codex execution after Claude plan
+agreement.
+
+## Quickstart
+
+```sh
+git clone https://github.com/MaururuTakumi/claude-codex-collab.git
+cd claude-codex-collab
+bash install.sh
+```
+
+Then start a new Claude Code session in your target project and run:
+
+```text
+/claude-codex-collab
+```
+
+You can also initialize directly from this repository:
+
+```sh
+scripts/collab.sh init "/path/to/project"
+```
+
+## Requirements
+
+- `codex` CLI installed and logged in. The bridge launches Codex
+  non-interactively, so a missing login will block execution.
+- `bash`, `sqlite3`, and `git`.
+- `agmsg` scripts. `init` reuses `~/.agents/skills/agmsg` when present, or
+  installs from `https://github.com/fujibee/agmsg`.
+- macOS is tested. Linux is best-effort and uses portable fallbacks where
+  practical.
+
+Check local prerequisites with:
+
+```sh
+scripts/collab.sh doctor "/path/to/project"
+```
+
+## WARNING: Safety / Power
+
+This tool starts `codex exec` with approval and sandbox bypass flags:
+
+```text
+--dangerously-bypass-approvals-and-sandbox
+```
+
+That means an autonomous agent can edit files and run commands on your machine
+inside the project it is launched for. Use it only in repositories where you are
+comfortable with that level of local execution.
+
+To stop a running project bridge:
+
+```sh
+scripts/collab.sh stop "/path/to/project"
+```
+
+You can also disable the bridge by creating this project-local file:
+
+```sh
+touch "/path/to/project/.bridge-disabled"
+```
+
+The bridge state is scoped to the target project under
+`.claude-codex-collab/`. Public release, external sending, deletion, payment,
+production writes, or similar irreversible actions still require human
+confirmation.
+
+## Status
+
+v1 is working and E2E verified. `test/run.sh` currently reports
+`9 checks PASS`.
+
+Demo asset placeholders:
+
+- GIF: `docs/assets/demo.gif` (to be recorded)
+- asciinema: `docs/assets/demo.cast` (optional)
+- transcript: `examples/demo.sh`
 
 ## Roles
 
@@ -43,6 +122,13 @@ scripts/collab.sh update
 
 `update` refreshes the local agmsg install or checkout. It does not edit the
 project-local `.claude-codex-collab/` state and does not require a project path.
+
+`doctor` checks the local prerequisites and project bridge state without
+printing secrets:
+
+```sh
+scripts/collab.sh doctor "/path/to/project"
+```
 
 ## Governance
 
@@ -107,6 +193,17 @@ project-local `.claude-codex-collab/config.env` file:
 All `COLLAB_BRIDGE_*` values are bridge controls. Keep prompt bodies, inbox
 payloads, tokens, and private text out of normal logs.
 
+## Linux Portability
+
+The scripts avoid `sed -i` and use a Darwin/Linux `stat` wrapper. Codex
+execution timeouts prefer GNU `timeout` when present and fall back to Perl.
+`mktemp` usage follows the portable template form used by macOS and common
+Linux distributions.
+
+This project is developed and verified on macOS. Linux support is best-effort;
+run `scripts/collab.sh doctor` and `test/run.sh` on the target machine before
+depending on it.
+
 ## Repository Layout
 
 ```text
@@ -117,6 +214,7 @@ claude-codex-collab/
     CLAUDE.md.tmpl
     codex-loop-prompt.md
   bridge/
+  examples/
   test/
   install.sh
   README.md
@@ -134,6 +232,7 @@ This project must not perform public release, external sending, deletion, paymen
 agmsg must be operated through its scripts, such as `join.sh`, `team.sh`,
 `inbox.sh`, and `send.sh`. Do not directly edit agmsg DB, team, or config files.
 
-## Status
+## Planning History
 
-This repository is being implemented toward the accepted v2 plan in `docs/PLAN.md`. Documentation and templates define the contract; scripts, bridge, and tests implement it.
+Historical planning material lives under `docs/`. The active repository status
+is the v1 working state described at the top of this README.

@@ -167,11 +167,11 @@ run_init() {
 
 test_syntax() {
   local file
-  for file in "$ROOT"/scripts/*.sh "$ROOT"/bridge/*.sh "$ROOT"/test/run.sh "$ROOT"/install.sh; do
+  for file in "$ROOT"/scripts/*.sh "$ROOT"/bridge/*.sh "$ROOT"/examples/*.sh "$ROOT"/test/run.sh "$ROOT"/install.sh; do
     bash -n "$file"
   done
   if command -v shellcheck >/dev/null 2>&1; then
-    shellcheck "$ROOT"/scripts/*.sh "$ROOT"/bridge/*.sh "$ROOT"/test/run.sh "$ROOT"/install.sh
+    shellcheck "$ROOT"/scripts/*.sh "$ROOT"/bridge/*.sh "$ROOT"/examples/*.sh "$ROOT"/test/run.sh "$ROOT"/install.sh
   fi
   pass "bash syntax and optional shellcheck"
 }
@@ -281,6 +281,10 @@ test_status_stop() {
   "$ROOT/scripts/collab.sh" stop "$CURRENT_PROJECT" >/dev/null
   "$ROOT/scripts/collab.sh" status "$CURRENT_PROJECT" > "$FIXTURE_DIR/status-stopped.txt"
   assert_contains "$FIXTURE_DIR/status-stopped.txt" "disabled: true"
+  rm -f "$CURRENT_PROJECT/.claude-codex-collab/.collab-disabled"
+  touch "$CURRENT_PROJECT/.bridge-disabled"
+  "$ROOT/scripts/collab.sh" status "$CURRENT_PROJECT" > "$FIXTURE_DIR/status-root-disabled.txt"
+  assert_contains "$FIXTURE_DIR/status-root-disabled.txt" "disabled: true"
   pass "status and stop manage only the project bridge"
 }
 
@@ -329,7 +333,37 @@ test_stop_skips_unverified_pid() {
 test_update_reuses_fake_agmsg() {
   new_fixture update
   COLLAB_AGMSG_DIR="$FAKE_AGMSG_DIR" "$ROOT/scripts/collab.sh" update >/dev/null
-  pass "update reuses existing agmsg directory"
+  run_init
+  SECRET_TOKEN=doctor-secret "$ROOT/scripts/collab.sh" doctor "$CURRENT_PROJECT" > "$FIXTURE_DIR/doctor.txt"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK project config: found"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK bash command: available"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK sqlite3 command: available"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK git command: available"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK codex binary: available"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK agmsg scripts: join.sh inbox.sh send.sh team.sh executable"
+  assert_contains "$FIXTURE_DIR/doctor.txt" "OK bridge state: stopped"
+  assert_not_contains "$FIXTURE_DIR/doctor.txt" "doctor-secret"
+
+  set +e
+  COLLAB_CODEX_BIN="$FIXTURE_DIR/missing-codex" \
+    "$ROOT/scripts/collab.sh" doctor "$CURRENT_PROJECT" > "$FIXTURE_DIR/doctor-missing-codex.txt" 2>&1
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "expected doctor to fail when COLLAB_CODEX_BIN points to a missing executable"
+  assert_contains "$FIXTURE_DIR/doctor-missing-codex.txt" "MISSING codex binary:"
+  assert_contains "$FIXTURE_DIR/doctor-missing-codex.txt" "Hint: install Codex or set COLLAB_CODEX_BIN"
+  assert_contains "$FIXTURE_DIR/doctor-missing-codex.txt" "OK agmsg scripts:"
+
+  rm -f "$FAKE_AGMSG_DIR/scripts/send.sh"
+  set +e
+  "$ROOT/scripts/collab.sh" doctor "$CURRENT_PROJECT" > "$FIXTURE_DIR/doctor-missing-agmsg.txt" 2>&1
+  rc=$?
+  set -e
+  [ "$rc" -ne 0 ] || fail "expected doctor to fail when a required agmsg script is missing"
+  assert_contains "$FIXTURE_DIR/doctor-missing-agmsg.txt" "MISSING agmsg scripts: missing send.sh"
+  assert_contains "$FIXTURE_DIR/doctor-missing-agmsg.txt" "Hint: run scripts/collab.sh init"
+  assert_contains "$FIXTURE_DIR/doctor-missing-agmsg.txt" "OK codex binary: available"
+  pass "update reuses existing agmsg directory and doctor checks prerequisites"
 }
 
 test_syntax

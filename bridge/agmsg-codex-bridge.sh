@@ -34,6 +34,7 @@ bridge_dirs() {
   CODEX_PID_FILE="$RUN_DIR/codex.pid"
   LOCK_DIR="$RUN_DIR/bridge.lock"
   DISABLED_FILE="$STATE_DIR/.collab-disabled"
+  ROOT_DISABLED_FILE="$PROJECT_DIR/.bridge-disabled"
   mkdir -p "$RUN_DIR" "$LOG_DIR" "$SPOOL_DIR"
   chmod 700 "$STATE_DIR" "$RUN_DIR" "$LOG_DIR" "$SPOOL_DIR" 2>/dev/null || true
 }
@@ -103,6 +104,10 @@ bridge_status_word() {
   echo "stopped"
 }
 
+bridge_disabled() {
+  [ -f "$DISABLED_FILE" ] || [ -f "$ROOT_DISABLED_FILE" ]
+}
+
 send_failure() {
   local job_id="${1:?missing job id}"
   local reason="${2:?missing reason}"
@@ -147,7 +152,7 @@ EOF
 }
 
 process_once() {
-  if [ -f "$DISABLED_FILE" ]; then
+  if bridge_disabled; then
     bridge_log "skip disabled"
     return 0
   fi
@@ -195,7 +200,7 @@ process_once() {
   fi
 
   if [ "$status" -ne 0 ]; then
-    if [ -f "$DISABLED_FILE" ]; then
+    if bridge_disabled; then
       bridge_log "codex stopped job=$job_id exit=$status"
       return 0
     fi
@@ -212,7 +217,7 @@ process_once() {
 }
 
 do_start() {
-  rm -f "$DISABLED_FILE"
+  rm -f "$DISABLED_FILE" "$ROOT_DISABLED_FILE"
   local status
   status="$(bridge_status_word)"
   if [ "$status" = "running" ]; then
@@ -230,7 +235,7 @@ do_run() {
   fi
   trap 'release_lock' EXIT INT TERM
   bridge_log "bridge run started"
-  while [ ! -f "$DISABLED_FILE" ]; do
+  while ! bridge_disabled; do
     process_once || true
     sleep "${COLLAB_BRIDGE_INTERVAL_SECONDS:-10}"
   done
@@ -250,7 +255,7 @@ do_status() {
   local status disabled pid
   status="$(bridge_status_word)"
   disabled=false
-  [ -f "$DISABLED_FILE" ] && disabled=true
+  bridge_disabled && disabled=true
   pid=""
   [ -f "$PID_FILE" ] && pid="$(cat "$PID_FILE" 2>/dev/null || true)"
   local codex_pid=""
